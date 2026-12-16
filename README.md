@@ -7,4 +7,4 @@ Open `index.html` in a browser, then add EPUB, PDF or .txt files to the library 
 - Tap a word to save it, with RAE / WordReference / SpanishDict links
 - Saved words export to Anki (tab-separated)
 - Paste text import for transcripts (speaker names and cues like (MÚSICA) are formatted)
-- In-context Spanish definitions work only inside the Claude artifact viewer
+- In-context Spanish definitions: inside the Claude artifact they use Claude directly; elsewhere (GitHub Pages, local file) add your Anthropic API key under Library > Definitions outside Claude (stored only in that browser)
