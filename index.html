@@ -101,6 +101,7 @@ main{max-width:720px;margin:0 auto;padding:28px 20px calc(var(--cb,130px) + 60px
 .def .sy{font-size:14px;color:var(--mute)}
 .def[hidden]{display:none}
 #vl i{grid-column:1;font-size:14px;font-style:normal}
+#kd{border-top:1px solid var(--line);padding-top:8px}#kd summary{cursor:pointer;font-weight:600;min-height:32px}#kd .kn{font-size:13px;color:var(--mute);margin:6px 0}#kd input{width:100%;min-height:44px;font-size:16px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin-bottom:8px}
 .pbody{padding:16px;display:grid;gap:8px;overflow:auto;flex:1}.pbody p{margin:0 0 6px;font-size:14px;color:var(--mute)}.pbody label{font-weight:600;font-size:14px}
 .pbody input,.pbody textarea{width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}.pbody input{min-height:44px}.pbody textarea{min-height:260px;flex:1;font-family:Literata,serif}
 #txt p.cue{text-indent:0;font-family:Figtree,sans-serif;font-size:.8em;color:var(--mute);font-style:italic}
@@ -139,7 +140,13 @@ main{max-width:720px;margin:0 auto;padding:28px 20px calc(var(--cb,130px) + 60px
 <aside class="panel" id="lp" hidden aria-label="Library">
 <div class="ph"><h2>Library</h2><button id="lx">Close</button></div>
 <ul id="ll"></ul>
-<div class="pf"><label class="btn pri" for="file" style="justify-content:center">Add books</label><button id="pob">Paste text (transcripts, articles)</button><small>Books are kept in this browser on this device only.</small></div>
+<div class="pf"><label class="btn pri" for="file" style="justify-content:center">Add books</label><button id="pob">Paste text (transcripts, articles)</button><small>Books are kept in this browser on this device only.</small>
+<details id="kd"><summary>Definitions outside Claude</summary>
+<p class="kn">Inside the Claude artifact, definitions use Claude directly. Anywhere else (GitHub Pages, the file opened locally) they need your Anthropic API key. It's saved only in this browser and sent only to api.anthropic.com.</p>
+<input id="akey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." aria-label="Anthropic API key">
+<div class="row"><button id="ksave" class="pri">Save key</button><button id="kclear">Remove key</button></div>
+<small id="kst"></small>
+</details></div>
 </aside>
 <aside class="panel" id="pp" hidden aria-label="Paste text">
 <div class="ph"><h2>Paste text</h2><button id="px">Close</button></div>
@@ -176,6 +183,8 @@ const SAMPLE={title:'Muestra',sample:true,chapters:[{title:'Una tarde de lluvia'
 let book=null,pos={c:0,s:0},timer=null,playing=false,cw=null,clearArm=false;
 let set=Object.assign({wpm:150,fs:20,free:true},ls.get('rd:set',{}));
 let defs=ls.get('rd:defs',{}),samp=null,dTok=0,dAbort=null;
+let akey=ls.get('rd:akey','');
+const API_MODEL='claude-haiku-5-5';
 (async()=>{try{samp=await window.claude?.use?.('sample')}catch(e){samp=null}})();
 let words=ls.get('rd:words',[]);
 
@@ -361,10 +370,18 @@ function showDef(d){
  $('dd').textContent=d.def||'';
  $('dsy').textContent=d.sin?'Sinónimo: '+d.sin:'';
 }
+async function apiJson(prompt,signal){
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':akey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:API_MODEL,max_tokens:300,messages:[{role:'user',content:prompt}]})});
+ if(!r.ok){let m='';try{m=(await r.json())?.error?.message||''}catch(e){}throw{code:r.status===401||r.status===403?'bad_key':r.status===429?'rate_limited':'http',message:m||('HTTP '+r.status)}}
+ const j=await r.json();
+ const t=(j.content||[]).map(c=>c.text||'').join('');
+ const m=t.match(/\{[\s\S]*\}/);if(!m)throw{code:'parse',message:'no JSON in reply'};
+ return JSON.parse(m[0]);
+}
 async function lookup(){
  const c=cw,key=c.w+'|'+c.s.slice(0,120);
  if(defs[key]){c.def=defs[key];showDef(c.def);return}
- if(!samp){$('wdef').hidden=true;return}
+ if(!samp&&!akey){$('wdef').hidden=false;$('dm').textContent='';$('dd').textContent='Para ver definiciones aquí, agrega tu API key en Library → Definitions outside Claude.';$('dsy').textContent='';return}
  const my=++dTok;dAbort?.abort();dAbort=new AbortController();
  $('wdef').hidden=false;$('dm').textContent='';$('dd').textContent='Buscando la definición…';$('dsy').textContent='';
  const prompt=`Eres un diccionario monolingüe para un estudiante de español de nivel intermedio.
@@ -373,7 +390,7 @@ Frase donde aparece: "${c.s}"
 Explica el significado de la palabra tal como se usa en esa frase, en español sencillo (vocabulario frecuente, máximo 20 palabras). Nada de inglés. No uses la misma palabra ni su familia en la definición.
 Responde solo con JSON: {"lema":"forma de diccionario (infinitivo, masculino singular)","cat":"categoría breve: verbo, sust. m., sust. f., adj., adv., etc.","def":"la definición","sin":"un sinónimo sencillo, o cadena vacía"}`;
  try{
-  const r=await samp.json(prompt,{signal:dAbort.signal,modelTier:'quick'});
+  const r=samp?await samp.json(prompt,{signal:dAbort.signal,modelTier:'quick'}):await apiJson(prompt,dAbort.signal);
   if(my!==dTok)return;
   const d={lema:String(r?.lema||''),cat:String(r?.cat||''),def:String(r?.def||''),sin:String(r?.sin||'')};
   if(!d.def)throw{message:'empty'};
@@ -382,7 +399,7 @@ Responde solo con JSON: {"lema":"forma de diccionario (infinitivo, masculino sin
   const sw=words.find(x=>x.w===c.w&&!x.def);if(sw){sw.def=d;saveWords()}
  }catch(e){
   if(my!==dTok||e?.name==='AbortError')return;
-  $('dd').textContent=e?.code==='not_granted'?'Definitions are turned off for this page.':e?.code==='rate_limited'?'Too many lookups right now. Try again in a minute.':'Could not get a definition. Try the dictionary links.';
+  $('dd').textContent=e?.code==='not_granted'?'Definitions are turned off for this page.':e?.code==='bad_key'?'The API key was rejected. Check it in Library → Definitions outside Claude.':e?.code==='rate_limited'?'Too many lookups right now. Try again in a minute.':'Could not get a definition. Try the dictionary links.';
  }
 }
 function applyVoice(){$('vt').textContent='Voice: '+(set.voice?'on':'off');$('vt').setAttribute('aria-pressed',!!set.voice);loadVoices();ls.set('rd:set',set)}
@@ -503,6 +520,9 @@ $('padd').onclick=async()=>{
  try{const id=await addBook(readPasted($('pt').value,t));await openId(id);$('pt').value='';$('ptx').value='';$('pp').hidden=true}
  catch(err){showErr('Could not add that text: '+err.message+'.')}
 };
+const kst=()=>{$('kst').textContent=akey?'Key saved (ends in '+akey.slice(-4)+').':'No key saved.'};kst();
+$('ksave').onclick=()=>{const v=$('akey').value.trim();if(!v)return;akey=v;ls.set('rd:akey',v);$('akey').value='';kst()};
+$('kclear').onclick=()=>{akey='';try{localStorage.removeItem('rd:akey')}catch(e){};$('akey').value='';kst()};
 $('lb').onclick=()=>{renderL();$('lp').hidden=false};
 $('lx').onclick=()=>{$('lp').hidden=true};
 $('ll').addEventListener('click',async e=>{
