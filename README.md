@@ -6,4 +6,5 @@ Open `index.html` in a browser, then add EPUB, PDF or .txt files to the library 
 - Free read mode (scroll) or guided mode (sentence highlight at a set pace, optional device voice that prefers Rioplatense voices)
 - Tap a word to save it, with RAE / WordReference / SpanishDict links
 - Saved words export to Anki (tab-separated)
+- Paste text import for transcripts (speaker names and cues like (MÚSICA) are formatted)
 - In-context Spanish definitions work only inside the Claude artifact viewer
