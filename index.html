@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read-along reader</title>
+<meta name="claude:search" content="A read-along ebook reader for language learners. Open your own EPUB, PDF or text file, follow a highlighted sentence that advances at an audiobook narrator's pace, listen with a built-in Spanish voice that prefers Rioplatense (Argentine) voices, scroll freely or follow a guided highlight, tap words for a simple Spanish definition in context, save them, look them up in Spanish or English dictionaries, and copy saved words for Anki. A clean reading column under a deep green top bar with a play bar along the bottom, like an e-reader with karaoke-style highlighting.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111513);--ink:light-dark(#17191a,#e8ebe6);--mute:light-dark(#5d6461,#9aa39e);--line:light-dark(#e1e5e0,#2a312d);--band:#133b33;--acc:light-dark(#d93d22,#ff6a4d);--hi:light-dark(#ffe7a0,#4b3e10);--card:light-dark(#f3f5f2,#1a201d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc)!important;color:#fff!important;border:0!important;font-weight:800}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;position:sticky;top:0;z-index:5}
+.bar{max-width:1240px;margin:0 auto;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar h1{font-size:18px;margin:0;flex:1 1 180px;line-height:1.2;font-weight:800}
+.bar h1 small{display:block;font-weight:400;font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar button,.bar select,.bar .btn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff}
+.bar select{min-height:44px;border-radius:10px;padding:0 10px;max-width:230px}
+.bar select option{color:#000;background:#fff}
+.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;padding:0 14px;cursor:pointer;font-weight:600}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+.btn:has(+#file:focus-visible){outline:3px solid #fff;outline-offset:2px}
+#mode[aria-pressed=true]{background:#fff;color:var(--band);font-weight:700}
+body.free .ctl{display:none}body.free .s{cursor:auto}
+.count{background:var(--acc);border-radius:99px;padding:0 7px;font-size:13px;margin-left:6px}
+</style>
+<header id="hdr"><div class="bar">
+<h1>Read-along<small id="bs">Open your ebook to start</small></h1>
+<button id="mode" aria-pressed="true">Free read: on</button>
+<select id="ch" aria-label="Chapter"></select>
+<button id="fsm" aria-label="Smaller text">A−</button><button id="fsp" aria-label="Larger text">A+</button>
+<button id="vb">Words<span class="count" id="vc">0</span></button>
+<label class="btn" for="file">Open file</label><input type="file" id="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain">
+</div></header>
+
+<style>
+main{max-width:720px;margin:0 auto;padding:28px 20px calc(var(--cb,130px) + 60px)}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:20px;text-align:center;color:var(--mute);margin-bottom:22px}
+.drop.over{border-color:var(--acc);color:var(--ink)}
+#note{font-size:13px;color:var(--mute);margin:0 0 18px}
+#txt{font-family:Literata,Georgia,serif;font-size:var(--fs,20px);line-height:1.75}
+#txt h2{font-family:Figtree,sans-serif;font-size:clamp(28px,5vw,40px);line-height:1.05;margin:6px 0 26px}
+#txt p{margin:0 0 .9em;text-indent:1.2em}
+.s{border-radius:4px;transition:background .25s,box-shadow .25s;cursor:pointer}
+.s.on{background:var(--hi);box-shadow:0 0 0 3px var(--hi)}
+.w:hover{text-decoration:underline 1px var(--acc);text-underline-offset:4px}
+.w.saved{text-decoration:underline 2px var(--acc);text-underline-offset:4px}
+#err{color:var(--acc);font-weight:600}
+.nextch{display:block;margin:36px auto 0;font-weight:700}
+</style>
+<main>
+<div class="drop" id="drop">Drop an EPUB, PDF or .txt file here, or tap <b>Open file</b>. The file is read in your browser and stays on this device.</div>
+<p id="note">Sample text written for this demo. Open your own EPUB or PDF to read it here.</p>
+<p id="err" hidden></p>
+<article id="txt"></article>
+</main>
+
+<style>
+.ctl{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);z-index:6;padding-bottom:env(safe-area-inset-bottom)}
+.pbar{height:3px;background:var(--line)}.pbar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.ctl .in{max-width:1240px;margin:0 auto;padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#play{min-width:104px}
+.spd{display:flex;align-items:center;gap:8px;flex:1 1 240px;max-width:380px;font-size:14px}
+.spd input{flex:1;accent-color:var(--acc);height:44px}
+.spd output{font-variant-numeric:tabular-nums;width:5.5em}
+#vt[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:700}
+#vsel{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 8px;max-width:240px}
+.prog{font-size:13px;color:var(--mute);flex-basis:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<div class="ctl" id="ctl"><div class="pbar"><i id="pb"></i></div><div class="in">
+<button id="prev" aria-label="Previous sentence">◀</button>
+<button id="play" class="pri">Play</button>
+<button id="next" aria-label="Next sentence">▶</button>
+<button id="vt" aria-pressed="false">Voice: off</button>
+<select id="vsel" aria-label="Voice" hidden></select>
+<div class="spd"><label for="wpm">Pace</label><input type="range" id="wpm" min="80" max="240" step="5" value="150"><output id="wo">150 wpm</output></div>
+<div class="prog" id="pg"></div>
+</div></div>
+
+<style>
+.sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--cb,130px) + 12px);width:min(560px,calc(100% - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;z-index:7;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.sheet[hidden],.panel[hidden]{display:none}
+.sheet h3{font-family:Literata,serif;font-size:30px;line-height:1.1;margin:0 40px 6px 0}
+.sheet p{margin:0 0 12px;color:var(--mute);font-size:14px;font-family:Literata,serif}
+.def{border-left:3px solid var(--acc);padding:2px 0 2px 12px;margin:0 0 12px}
+.def .meta{font-size:13px;color:var(--mute)}
+.def .d{font-family:Literata,serif;font-size:18px;line-height:1.45;color:var(--ink)}
+.def .sy{font-size:14px;color:var(--mute)}
+.def[hidden]{display:none}
+#vl i{grid-column:1;font-size:14px;font-style:normal}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;background:var(--bg)}
+.x{position:absolute;top:10px;right:10px}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--bg);border-left:1px solid var(--line);z-index:8;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(0,0,0,.2)}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--band);color:#fff}
+.ph h2{margin:0;font-size:20px}
+.ph button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28);color:#fff}
+#vl{list-style:none;margin:0;padding:4px 16px;overflow:auto;flex:1}
+#vl li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+#vl b{font-family:Literata,serif;font-size:19px}
+#vl span{grid-column:1;font-size:13px;color:var(--mute)}
+#vl button{grid-row:1/3;grid-column:2;align-self:center}
+.pf{padding:12px 16px;border-top:1px solid var(--line);display:grid;gap:8px}
+.pf small{color:var(--mute);font-size:13px}
+#ta{width:100%;height:120px;font-size:13px;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+</style>
+<div class="sheet" id="ws" hidden role="dialog" aria-label="Word">
+<button class="x" id="wx" aria-label="Close">✕</button>
+<h3 id="ww"></h3>
+<div class="def" id="wdef" hidden><div class="meta" id="dm"></div><div class="d" id="dd"></div><div class="sy" id="dsy"></div></div>
+<p id="wsn"></p>
+<div class="row"><button class="pri" id="wsave">Save word</button><button id="wfrom">Read from here</button>
+<a id="lrae" target="_blank" rel="noopener">RAE</a><a id="lwr" target="_blank" rel="noopener">WordReference</a><a id="lsd" target="_blank" rel="noopener">SpanishDict</a></div>
+</div>
+<aside class="panel" id="vp" hidden aria-label="Saved words">
+<div class="ph"><h2>Saved words</h2><button id="vx">Close</button></div>
+<ul id="vl"></ul>
+<div class="pf"><button class="pri" id="vcopy">Copy for Anki</button><small>Tab-separated: word, its sentence with the word in bold, then the Spanish definition. In Anki, import as text with "Allow HTML in fields" on.</small><textarea id="ta" hidden readonly aria-label="Anki export text"></textarea><button id="vclear">Clear list</button></div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const r=indexedDB.open('readalong',1);r.onupgradeneeded=()=>r.result.createObjectStore('b');r.onerror=()=>rej(r.error);r.onsuccess=()=>{const tx=r.result.transaction('b',mode),q=fn(tx.objectStore('b'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}}catch(e){rej(e)}});
+const idbPut=v=>idb('readwrite',s=>s.put(v,'cur'));
+const idbGet=()=>idb('readonly',s=>s.get('cur'));
+
+const SAMPLE={title:'Muestra',sample:true,chapters:[{title:'Una tarde de lluvia',paras:[
+'Llovía sobre la ciudad desde muy temprano. Marta cerró el paraguas en la puerta de la librería y sacudió el agua de su abrigo. Dentro olía a papel viejo y a café recién hecho.',
+'—¿Busca algo en particular? —preguntó el librero sin levantar la vista de su cuaderno.',
+'—Todavía no lo sé —respondió ella—. Quiero un libro que me haga olvidar el tiempo.',
+'El hombre sonrió por primera vez. Se levantó despacio, caminó hasta el fondo de la tienda y volvió con un volumen pequeño, de tapas azules y esquinas gastadas. Lo dejó sobre el mostrador como si fuera un secreto.',
+'—Este nunca falla —dijo—. Pero tiene una condición: hay que leerlo en voz alta.']}]};
+
+let book=null,pos={c:0,s:0},timer=null,playing=false,cw=null,clearArm=false;
+let set=Object.assign({wpm:150,fs:20,free:true},ls.get('rd:set',{}));
+let defs=ls.get('rd:defs',{}),samp=null,dTok=0,dAbort=null;
+(async()=>{try{samp=await window.claude?.use?.('sample')}catch(e){samp=null}})();
+let words=ls.get('rd:words',[]);
+
+const splitS=t=>t.split(/(?<=[.!?…»”"])\s+(?=[¡¿«“"A-ZÁÉÍÓÚÜÑ0-9])/u).map(x=>x.trim()).filter(Boolean);
+const prepare=raw=>({title:raw.title,sample:!!raw.sample,chapters:raw.chapters.map(c=>{const sents=[],paras=c.paras.map(p=>splitS(p).map(s=>sents.push(s)-1));return{title:c.title,sents,paras}}).filter(c=>c.sents.length)});
+const wrapW=t=>t.split(/([\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*)/u).map((x,i)=>i%2?`<span class="w">${esc(x)}</span>`:esc(x)).join('');
+const clean=s=>s.replace(/\s+/g,' ').trim();
+
+const norm=p=>{const o=[];for(const s of p.split('/')){if(s==='..')o.pop();else if(s&&s!=='.')o.push(s)}return o.join('/')};
+const parse=(s,t)=>new DOMParser().parseFromString(s,t);
+async function readEpub(f){
+ if(!window.JSZip)throw new Error('the EPUB library did not load, check your connection');
+ const z=await JSZip.loadAsync(f);
+ const cf=z.file('META-INF/container.xml');if(!cf)throw new Error('not a valid EPUB');
+ const opfP=parse(await cf.async('string'),'application/xml').getElementsByTagName('rootfile')[0].getAttribute('full-path');
+ const base=opfP.includes('/')?opfP.slice(0,opfP.lastIndexOf('/')+1):'';
+ const o=parse(await z.file(opfP).async('string'),'application/xml');
+ const title=clean(o.getElementsByTagNameNS('*','title')[0]?.textContent||f.name.replace(/\.[^.]+$/,''));
+ const man={};for(const i of o.getElementsByTagNameNS('*','item'))man[i.getAttribute('id')]=i.getAttribute('href');
+ const chapters=[];
+ for(const r of o.getElementsByTagNameNS('*','itemref')){
+  const href=man[r.getAttribute('idref')];if(!href)continue;
+  const zf=z.file(norm(base+decodeURIComponent(href.split('#')[0])));if(!zf)continue;
+  const src=await zf.async('string');
+  let d=parse(src,'application/xhtml+xml');if(d.getElementsByTagName('parsererror').length)d=parse(src,'text/html');
+  let head='';const paras=[];
+  for(const n of d.querySelectorAll('h1,h2,h3,h4,p')){const t=clean(n.textContent);if(!t)continue;if(/^h\d$/i.test(n.localName)&&!paras.length)head=head?head+' · '+t:t;else paras.push(t)}
+  if(paras.length)chapters.push({title:head||'Sección '+(chapters.length+1),paras});
+ }
+ if(!chapters.length)throw new Error('no readable text found (the file may be DRM-protected)');
+ return{title,chapters};
+}
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const loadJs=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('the PDF library did not load, check your connection'));document.head.appendChild(s)});
+async function pdfLib(){
+ if(!window.pdfjsLib)await loadJs(PDFJS+'pdf.min.js');
+ if(!globalThis.pdfjsWorker)await loadJs(PDFJS+'pdf.worker.min.js');
+ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+ return window.pdfjsLib;
+}
+const med=a=>{const s=a.filter(v=>v>0).sort((p,q)=>p-q);return s.length?s[s.length>>1]:12};
+async function readPdf(f){
+ const lib=await pdfLib();
+ const doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;
+ let title=f.name.replace(/\.[^.]+$/,'');
+ try{const m=await doc.getMetadata();const t=m?.info?.Title;if(t&&t.trim().length>2)title=t.trim()}catch(e){}
+ const pages=[];
+ for(let p=1;p<=doc.numPages;p++){
+  $('bs').textContent=`Reading page ${p} of ${doc.numPages}…`;
+  const tc=await (await doc.getPage(p)).getTextContent();
+  const L=[];let cur=null;
+  const close=()=>{if(cur){cur.t=clean(cur.t);if(cur.t)L.push(cur)}cur=null};
+  for(const it of tc.items){
+   if(typeof it.str!=='string')continue;
+   const y=it.transform[5],x=it.transform[4],hh=it.height||Math.abs(it.transform[3])||10;
+   if(cur&&Math.abs(y-cur.y)>hh*.5)close();
+   if(!cur)cur={y,x,h:hh,t:''};
+   cur.t+=it.str;if(it.str.trim())cur.h=Math.max(cur.h,hh);
+   if(it.hasEOL)close();
+  }
+  close();pages.push(L);
+ }
+ const all=pages.flat();
+ if(all.reduce((a,l)=>a+l.t.length,0)<50)throw new Error('this PDF has no text layer (it looks like a scanned image)');
+ const freq={},key=t=>t.replace(/\d+/g,'#').toLowerCase();
+ pages.forEach(L=>new Set(L.map(l=>key(l.t))).forEach(k=>freq[k]=(freq[k]||0)+1));
+ const rep=Math.max(3,pages.length*.3);
+ const mh=med(all.map(l=>l.h));
+ const drop=l=>(/^\d{1,4}$/.test(l.t)&&l.h<=mh*1.05)||(pages.length>3&&freq[key(l.t)]>=rep&&l.t.length<90);
+ const gaps=[];pages.forEach(L=>{for(let i=1;i<L.length;i++)gaps.push(L[i-1].y-L[i].y)});const mg=med(gaps);
+ const endsS=t=>/[.!?»”"…:]$/.test(t);
+ const chapters=[];let ch=null,para='',carry='';
+ const pushP=()=>{if(para.trim()){if(!ch){ch={title:'',paras:[]};chapters.push(ch)}ch.paras.push(para.trim())}para=''};
+ pages.forEach(L=>{
+  const mx=Math.min(...L.map(l=>l.x));let last=null;
+  for(const l of L){
+   if(drop(l))continue;
+   if(l.t.length===1&&/\p{L}/u.test(l.t)&&l.h>mh*1.8){carry=l.t;continue}
+   const isHead=!carry&&l.t.length<70&&!endsS(l.t)&&(l.h>mh*1.12||/^(cap[ií]tulo|chapter)\b/i.test(l.t));
+   if(isHead){pushP();if(ch&&!ch.paras.length)ch.title=ch.title?ch.title+' · '+l.t:l.t;else{ch={title:l.t,paras:[]};chapters.push(ch)}last=l;continue}
+   const t=carry+l.t;carry='';
+   const dash=/^[—–]/.test(t),indent=l.x>mx+mh*.8;
+   let brk=false;
+   if(para){
+    if(!last)brk=endsS(para);
+    else brk=(last.y-l.y)>mg*1.45||((indent||dash)&&endsS(para));
+   }
+   if(brk)pushP();
+   if(para.endsWith('-')&&/^[a-záéíóúñü]/.test(t))para=para.slice(0,-1)+t;else para+=(para?' ':'')+t;
+   last=l;
+  }
+ });
+ pushP();
+ let out=chapters.filter(c=>c.paras.length);
+ if(out.length===1&&out[0].paras.length>120){const ps=out[0].paras;out=[];for(let i=0;i<ps.length;i+=60)out.push({title:'Parte '+(out.length+1),paras:ps.slice(i,i+60)})}
+ out.forEach((c,i)=>{if(!c.title)c.title=out.length>1?'Parte '+(i+1):title});
+ if(!out.length)throw new Error('no readable text found');
+ return{title,chapters:out};
+}
+function readTxt(name,s){
+ const chapters=[];let cur=null;
+ for(const b of s.replace(/\r/g,'').split(/\n\s*\n/).map(clean).filter(Boolean)){
+  const isH=b.length<80&&/^(cap[ií]tulo|chapter)\b/i.test(b);
+  if(isH||!cur){cur={title:isH?b:'Sección 1',paras:[]};chapters.push(cur);if(isH)continue}
+  cur.paras.push(b);
+ }
+ return{title:name.replace(/\.[^.]+$/,''),chapters:chapters.filter(c=>c.paras.length)};
+}
+
+function markSaved(){const S=new Set(words.map(w=>w.w));for(const e of $('txt').querySelectorAll('.w'))e.classList.toggle('saved',S.has(e.textContent.toLowerCase()))}
+function render(){
+ const ch=book.chapters[pos.c];
+ $('txt').innerHTML=`<h2>${esc(ch.title)}</h2>`+ch.paras.map(p=>'<p>'+p.map(i=>`<span class="s" data-i="${i}">${wrapW(ch.sents[i])}</span>`).join(' ')+'</p>').join('')+(pos.c+1<book.chapters.length?`<button class="nextch pri" id="nextch">Siguiente capítulo →</button>`:'');
+ $('ch').value=pos.c;markSaved();focusS('auto');
+}
+function focusS(beh='smooth'){
+ const ch=book.chapters[pos.c];
+ $('txt').querySelector('.s.on')?.classList.remove('on');
+ const e=$('txt').querySelector(`.s[data-i="${pos.s}"]`);
+ if(e){if(!set.free)e.classList.add('on');if(beh)e.scrollIntoView({block:set.free?'start':'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':beh})}
+ const tot=book.chapters.reduce((a,c)=>a+c.sents.length,0),done=book.chapters.slice(0,pos.c).reduce((a,c)=>a+c.sents.length,0)+pos.s,pct=tot?done/tot*100:0;
+ $('pb').style.width=pct+'%';
+ $('pg').textContent=`${ch.title} · sentence ${pos.s+1} of ${ch.sents.length} · ${Math.round(pct)}% of book`;
+ ls.set('rd:pos:'+book.title,pos);
+}
+function step(d){
+ const ch=book.chapters[pos.c];let c=pos.c,s=pos.s+d;
+ if(s>=ch.sents.length){if(c+1>=book.chapters.length){stop();return}c++;s=0}
+ else if(s<0){if(c===0)s=0;else{c--;s=book.chapters[c].sents.length-1}}
+ const moved=c!==pos.c;pos={c,s};moved?render():focusS();
+}
+const dur=()=>{const n=((book.chapters[pos.c].sents[pos.s]||'').match(/[\p{L}\p{N}]+/gu)||[]).length;return Math.max(.8,n/set.wpm*60+.35)*1000};
+const SS=window.speechSynthesis;let voices=[],tok=0;
+const rank=v=>/^es[-_](AR|UY)/i.test(v.lang)?0:/^es[-_](419|MX|US|CO|CL)/i.test(v.lang)?1:2;
+function loadVoices(){
+ if(!SS)return;
+ voices=SS.getVoices().filter(v=>/^es/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)||(b.localService?0:1)-(a.localService?0:1));
+ if(!voices.some(v=>v.voiceURI===set.vu))set.vu=voices[0]?.voiceURI;
+ $('vsel').innerHTML=voices.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)}${rank(v)===0?', rioplatense':''})</option>`).join('');
+ if(set.vu)$('vsel').value=set.vu;
+ $('vsel').hidden=!set.voice||!voices.length;
+}
+function speak(){
+ SS.cancel();const my=++tok;
+ const t=book.chapters[pos.c].sents[pos.s]||'';
+ const u=new SpeechSynthesisUtterance(t);
+ const v=voices.find(x=>x.voiceURI===set.vu);if(v){u.voice=v;u.lang=v.lang}else u.lang='es-AR';
+ const ex=/[!¡]/.test(t),q=/[?¿]/.test(t),dl=/^[—–]/.test(t);
+ u.rate=Math.min(1.8,Math.max(.6,set.wpm/150))*(ex?1.06:dl?1.02:1);
+ u.pitch=ex?1.2:q?1.12:dl?1.06:.96;
+ u.onend=()=>{if(my!==tok||!playing)return;step(1);if(playing)tick()};
+ u.onerror=e=>{if(my!==tok||/interrupted|canceled/.test(e.error))return;showErr('The voice stopped ('+e.error+'). Switched back to the silent pace.');set.voice=false;applyVoice();if(playing)tick()};
+ SS.speak(u);
+}
+function tick(){clearTimeout(timer);if(set.voice&&SS){speak();return}timer=setTimeout(()=>{step(1);if(playing)tick()},dur())}
+function play(){if(!book)return;playing=true;$('play').textContent='Pause';tick()}
+function stop(){playing=false;clearTimeout(timer);tok++;SS?.cancel();$('play').textContent='Play'}
+function applyMode(){
+ document.body.classList.toggle('free',!!set.free);
+ $('mode').textContent='Free read: '+(set.free?'on':'off');$('mode').setAttribute('aria-pressed',!!set.free);
+ $('wfrom').hidden=!!set.free;
+ if(set.free){stop();$('txt').querySelector('.s.on')?.classList.remove('on')}else if(book)focusS('auto');
+ ls.set('rd:set',set);
+}
+function showDef(d){
+ $('wdef').hidden=false;
+ $('dm').textContent=[d.lema,d.cat].filter(Boolean).join(' · ');
+ $('dd').textContent=d.def||'';
+ $('dsy').textContent=d.sin?'Sinónimo: '+d.sin:'';
+}
+async function lookup(){
+ const c=cw,key=c.w+'|'+c.s.slice(0,120);
+ if(defs[key]){c.def=defs[key];showDef(c.def);return}
+ if(!samp){$('wdef').hidden=true;return}
+ const my=++dTok;dAbort?.abort();dAbort=new AbortController();
+ $('wdef').hidden=false;$('dm').textContent='';$('dd').textContent='Buscando la definición…';$('dsy').textContent='';
+ const prompt=`Eres un diccionario monolingüe para un estudiante de español de nivel intermedio.
+Palabra: "${c.w}"
+Frase donde aparece: "${c.s}"
+Explica el significado de la palabra tal como se usa en esa frase, en español sencillo (vocabulario frecuente, máximo 20 palabras). Nada de inglés. No uses la misma palabra ni su familia en la definición.
+Responde solo con JSON: {"lema":"forma de diccionario (infinitivo, masculino singular)","cat":"categoría breve: verbo, sust. m., sust. f., adj., adv., etc.","def":"la definición","sin":"un sinónimo sencillo, o cadena vacía"}`;
+ try{
+  const r=await samp.json(prompt,{signal:dAbort.signal,modelTier:'quick'});
+  if(my!==dTok)return;
+  const d={lema:String(r?.lema||''),cat:String(r?.cat||''),def:String(r?.def||''),sin:String(r?.sin||'')};
+  if(!d.def)throw{message:'empty'};
+  defs[key]=d;const ks=Object.keys(defs);if(ks.length>800)delete defs[ks[0]];ls.set('rd:defs',defs);
+  c.def=d;showDef(d);
+  const sw=words.find(x=>x.w===c.w&&!x.def);if(sw){sw.def=d;saveWords()}
+ }catch(e){
+  if(my!==dTok||e?.name==='AbortError')return;
+  $('dd').textContent=e?.code==='not_granted'?'Definitions are turned off for this page.':e?.code==='rate_limited'?'Too many lookups right now. Try again in a minute.':'Could not get a definition. Try the dictionary links.';
+ }
+}
+function applyVoice(){$('vt').textContent='Voice: '+(set.voice?'on':'off');$('vt').setAttribute('aria-pressed',!!set.voice);loadVoices();ls.set('rd:set',set)}
+function manual(d){if(!book)return;step(d);if(playing)tick()}
+
+function open(raw,hp){
+ stop();book=prepare(raw);
+ if(!book.chapters.length){showErr('No readable text found in that file.');return}
+ const p=hp||ls.get('rd:pos:'+book.title,{c:0,s:0});
+ const c=Math.min(Math.max(p.c|0,0),book.chapters.length-1);
+ pos={c,s:Math.min(Math.max(p.s|0,0),book.chapters[c].sents.length-1)};
+ $('bs').textContent=book.sample?'Sample text':book.title;
+ $('note').hidden=!book.sample;$('drop').hidden=!book.sample;
+ $('ch').innerHTML=book.chapters.map((c,i)=>`<option value="${i}">${esc(c.title.length>60?c.title.slice(0,57)+'…':c.title)}</option>`).join('');
+ render();
+}
+function showErr(m){$('err').textContent=m;$('err').hidden=!m}
+async function load(f){
+ if(!f)return;showErr('');
+ try{
+  $('bs').textContent='Reading '+f.name+'…';
+  const raw=(/\.pdf$/i.test(f.name)||f.type==='application/pdf')?await readPdf(f):(/\.txt$/i.test(f.name)||f.type==='text/plain')?readTxt(f.name,await f.text()):await readEpub(f);
+  await idbPut(raw).catch(()=>{});
+  open(raw);
+ }catch(err){showErr('Could not open that file: '+err.message+'.');$('bs').textContent=book?(book.sample?'Sample text':book.title):'Open your ebook to start'}
+}
+
+function renderV(){
+ $('vc').textContent=words.length;
+ $('vl').innerHTML=words.length?words.slice().reverse().map(x=>`<li><b>${esc(x.w)}</b>${x.def?`<i>${esc(x.def.def)}</i>`:''}<span>${esc(x.s)}</span><button data-w="${esc(x.w)}" aria-label="Remove ${esc(x.w)}">Remove</button></li>`).join(''):'<li><span>No saved words yet. Tap any word in the text.</span></li>';
+}
+const saveWords=()=>{ls.set('rd:words',words);renderV();if(book)markSaved()};
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const boldIn=(s,w)=>esc(s).replace(new RegExp(`(^|[^\\p{L}])(${reEsc(w)})(?=[^\\p{L}]|$)`,'giu'),'$1<b>$2</b>');
+function applySet(){document.documentElement.style.setProperty('--fs',set.fs+'px');$('wpm').value=set.wpm;$('wo').textContent=set.wpm+' wpm';ls.set('rd:set',set)}
+
+function openW(w,i){
+ const ch=book.chapters[pos.c];cw={w:w.toLowerCase(),i,s:ch.sents[i]};
+ $('ww').textContent=w;$('wsn').textContent=cw.s;
+ const q=encodeURIComponent(cw.w);
+ $('lrae').href='https://dle.rae.es/'+q;
+ $('lwr').href='https://www.wordreference.com/es/en/translation.asp?spen='+q;
+ $('lsd').href='https://www.spanishdict.com/translate/'+q;
+ $('wsave').textContent=words.some(x=>x.w===cw.w)?'Saved ✓':'Save word';
+ $('ws').hidden=false;
+ lookup();
+}
+
+$('txt').addEventListener('click',e=>{
+ if(e.target.id==='nextch'){pos={c:pos.c+1,s:0};render();scrollTo(0,0);if(playing)tick();return}
+ const s=e.target.closest('.s');if(!s)return;
+ const w=e.target.closest('.w');
+ if(w)openW(w.textContent,+s.dataset.i);else if(!set.free){pos.s=+s.dataset.i;focusS();if(playing)tick()}
+});
+$('wx').onclick=()=>{$('ws').hidden=true};
+$('wsave').onclick=()=>{
+ if(!cw)return;const k=words.findIndex(x=>x.w===cw.w);
+ if(k>=0){words.splice(k,1);$('wsave').textContent='Save word'}
+ else{words.push({w:cw.w,s:cw.s,b:book.title,d:Date.now(),def:cw.def||null});$('wsave').textContent='Saved ✓'}
+ saveWords();
+};
+$('wfrom').onclick=()=>{if(!cw)return;pos.s=cw.i;focusS();$('ws').hidden=true;if(playing)tick()};
+$('play').onclick=()=>playing?stop():play();
+$('mode').onclick=()=>{set.free=!set.free;applyMode()};
+let scT=0;addEventListener('scroll',()=>{
+ if(!set.free||!book)return;clearTimeout(scT);
+ scT=setTimeout(()=>{const top=$('hdr').offsetHeight+8;for(const e of $('txt').querySelectorAll('.s')){if(e.getBoundingClientRect().bottom>top){pos.s=+e.dataset.i;break}}focusS(null)},250);
+},{passive:true});
+const hdrRO=new ResizeObserver(()=>document.documentElement.style.scrollPaddingTop=($('hdr').offsetHeight+12)+'px');hdrRO.observe($('hdr'));
+$('vt').onclick=()=>{
+ if(!SS){showErr('This browser has no built-in voices.');return}
+ set.voice=!set.voice;applyVoice();showErr(set.voice&&!voices.length?'No Spanish voice found on this device. Add one in your system speech settings.':'');
+ if(playing){clearTimeout(timer);tok++;SS.cancel();tick()}
+};
+$('vsel').onchange=e=>{set.vu=e.target.value;ls.set('rd:set',set);if(playing&&set.voice)tick()};
+if(SS){SS.onvoiceschanged=loadVoices}
+$('prev').onclick=()=>manual(-1);
+$('next').onclick=()=>manual(1);
+$('wpm').oninput=e=>{set.wpm=+e.target.value;applySet()};
+$('fsm').onclick=()=>{set.fs=Math.max(14,set.fs-2);applySet();book&&focusS('auto')};
+$('fsp').onclick=()=>{set.fs=Math.min(34,set.fs+2);applySet();book&&focusS('auto')};
+$('ch').onchange=e=>{pos={c:+e.target.value,s:0};render();if(playing)tick()};
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+$('vb').onclick=()=>{renderV();$('vp').hidden=false;$('ta').hidden=true};
+$('vx').onclick=()=>{$('vp').hidden=true};
+$('vl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;words=words.filter(x=>x.w!==b.dataset.w);saveWords()});
+$('vcopy').onclick=()=>{
+ const t=words.map(x=>`${x.w}\t${boldIn(x.s,x.w)}\t${x.def?esc((x.def.lema&&x.def.lema!==x.w?x.def.lema+': ':'')+x.def.def):''}`).join('\n');
+ if(!t)return;
+ const fallback=()=>{$('ta').hidden=false;$('ta').value=t;$('ta').select();$('vcopy').textContent='Select all and copy'};
+ try{navigator.clipboard.writeText(t).then(()=>{$('vcopy').textContent='Copied';setTimeout(()=>$('vcopy').textContent='Copy for Anki',1800)},fallback)}catch(e){fallback()}
+};
+$('vclear').onclick=()=>{
+ if(!words.length)return;
+ if(!clearArm){clearArm=true;$('vclear').textContent='Tap again to clear '+words.length+' words';setTimeout(()=>{clearArm=false;$('vclear').textContent='Clear list'},3000);return}
+ clearArm=false;words=[];saveWords();$('vclear').textContent='Clear list';
+};
+const dz=$('drop');
+addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)dz.classList.remove('over')});
+addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');load(e.dataTransfer.files[0])});
+addEventListener('keydown',e=>{
+ if(e.target.closest('input,select,textarea,button,a'))return;
+ if(e.key==='Escape'){$('ws').hidden=true;$('vp').hidden=true;return}
+ if(set.free)return;
+ if(e.key===' '){e.preventDefault();playing?stop():play()}
+ else if(e.key==='ArrowRight'){e.preventDefault();manual(1)}
+ else if(e.key==='ArrowLeft'){e.preventDefault();manual(-1)}
+ else if(e.key==='Escape'){$('ws').hidden=true;$('vp').hidden=true}
+});
+const ctlRO=new ResizeObserver(()=>document.documentElement.style.setProperty('--cb',$('ctl').offsetHeight+'px'));ctlRO.observe($('ctl'));
+
+function start(d){
+ applySet();applyVoice();applyMode();renderV();
+ idbGet().then(raw=>open(raw||SAMPLE,d&&d.pos)).catch(()=>open(SAMPLE,d&&d.pos));
+}
+window.claude?.hot?.snapshot?.(()=>({pos}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
